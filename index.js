@@ -24,6 +24,6 @@ app.get("/users", async (req, res) => {
 });
 
 // Sobe o servidor
-app.listen(3000, () => {
+app.listen(5555, () => {
   console.log("✅ Servidor ZapgenioIA rodando em http://localhost:3000");
 });
