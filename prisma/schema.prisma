@@ -1,0 +1,140 @@
+
+// ------------------------------------------------------
+// ZAPGENIOIA DATABASE SCHEMA (Fase Dev - SQLite local)
+// ------------------------------------------------------
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+//
+// Tabela User
+// Representa o dono da conta/painel (por exemplo, você ou um cliente seu)
+//
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  whatsapp     String?   // número principal do cliente
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Relacionamentos
+  agents       Agent[]
+  apiKeys      ApiKey[]
+  usageLogs    UsageLog[]
+  plans        SubscriptionPlanOnUser[]
+}
+
+//
+// Tabela Agent
+// É o atendente IA que responde no WhatsApp / Instagram do cliente
+//
+model Agent {
+  id           String    @id @default(cuid())
+  name         String
+  description  String?   // resumo do que esse agente faz (ex: "Atendente pizzaria 24h")
+  channel      String    // "whatsapp", "instagram", "site_chat", etc.
+  active       Boolean   @default(true)
+
+  // Configuração de comportamento do agente
+  systemPrompt String    // prompt base do agente
+  temperature  Float     @default(0.7)
+
+  // Relacionamento com o dono
+  ownerId      String
+  owner        User      @relation(fields: [ownerId], references: [id])
+
+  // Logs
+  usageLogs    UsageLog[]
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+//
+// Tabela ApiKey
+// Chaves e credenciais externas do cliente (ex: chave do WhatsApp gateway dele)
+// NÃO vamos salvar senha bruta de cartão, nada sensível ilegal.
+// Mas podemos guardar token do provedor tipo Multizap / ChatPro.
+//
+model ApiKey {
+  id           String    @id @default(cuid())
+  provider     String    // "multizap", "chatpro", "meta_api", etc.
+  label        String?   // ex: "WhatsApp da Pizzaria do João"
+  token        String    // token de acesso do provedor
+  active       Boolean   @default(true)
+
+  ownerId      String
+  owner        User      @relation(fields: [ownerId], references: [id])
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+//
+// Tabela UsageLog
+// Auditoria de uso: quantas mensagens a IA respondeu, tokens consumidos, etc.
+// Isso alimenta a cobrança mensal por plano.
+//
+model UsageLog {
+  id            String    @id @default(cuid())
+  timestamp     DateTime  @default(now())
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+
+  agentId       String?
+  agent         Agent?    @relation(fields: [agentId], references: [id])
+
+  channel       String    // "whatsapp", "instagram_dm", etc.
+  direction     String    // "incoming_user" ou "outgoing_ai"
+  messageSample String?   // pedacinho da mensagem (pra suporte)
+  tokensUsed    Int       @default(0)
+}
+
+//
+// Tabela SubscriptionPlan
+// Planos de assinatura que você vende. Ex:
+// - Basic 1 número WhatsApp
+// - Pro 5 números
+// - Agência 10 números
+//
+model SubscriptionPlan {
+  id               String   @id @default(cuid())
+  name             String   // "Basic", "Pro", "Agência"
+  pricePerMonthBRL Float    // preço que você cobra no Brasil
+  maxAgents        Int      // quantos agentes/chatbots o cliente pode ter
+  maxChannels      Int      // quantos números WhatsApp / IG
+  maxTokensMonth   Int      // limite de tokens/mês
+
+  active           Boolean  @default(true)
+
+  users            SubscriptionPlanOnUser[]
+}
+
+//
+// Relação N:N entre User e SubscriptionPlan
+// (um usuário pode ter histórico de planos; e um plano tem vários usuários)
+// current=true marca qual é o plano ativo agora
+//
+model SubscriptionPlanOnUser {
+  id             String            @id @default(cuid())
+  userId         String
+  user           User              @relation(fields: [userId], references: [id])
+
+  planId         String
+  plan           SubscriptionPlan  @relation(fields: [planId], references: [id])
+
+  current        Boolean           @default(true)
+  startedAt      DateTime          @default(now())
+  expiresAt      DateTime?         // se plano é pré-pago/mensal
+
+  // exemplo: status = "active", "overdue", "canceled"
+  status         String            @default("active")
+}
